@@ -4,7 +4,7 @@ import { boardPayload, type WhiteboardState } from '../drawing/whiteboard';
 import type { DrawingDocument, DocumentState } from '../drawing/document';
 import type { DrawingSession } from '../drawing/session';
 import { DEMO_SCENE_ID } from '../drawing/scene';
-import { annotationKey, lessonSessionSchema } from '../../contracts/lesson';
+import { annotationKey, isDeviceLocalExperience, lessonSessionSchema } from '../../contracts/lesson';
 
 export const snapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), identity: sessionSchema,
@@ -14,6 +14,8 @@ export const snapshotSchema = z.strictObject({
   annotations: z.record(z.string(), documentV1Schema),
   lesson: lessonSessionSchema.optional(),
 }).superRefine((snapshot, ctx) => {
+  if (isDeviceLocalExperience(snapshot.lesson?.version) && (snapshot.identity.context.classId !== null || snapshot.identity.context.subjectId !== null || snapshot.identity.context.classLabel !== '' || snapshot.identity.context.subjectLabel !== ''))
+    ctx.addIssue({ code: 'custom', message: 'Standalone lab cannot carry classroom associations' });
   const docs = [snapshot.whiteboard, ...Object.values(snapshot.annotations)];
   if (docs.some(d => d.owner.sessionId !== snapshot.identity.id || d.owner.classId !== snapshot.identity.context.classId || d.owner.subjectId !== snapshot.identity.context.subjectId) ||
       new Set(docs.map(d => d.id)).size !== docs.length || snapshot.whiteboard.owner.target.kind !== 'whiteboard' ||

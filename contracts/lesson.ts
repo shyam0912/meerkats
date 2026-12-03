@@ -1,3 +1,4 @@
+import { labConfigSchema, labStateSchema, initialLabState, validLabState } from './lab.js';
 import { fractionConfigSchema, fractionStateSchema, initialFractionState, validFractionState } from './fractions.js';
 import { plantConfigSchema, plantStateSchema, initialPlantState, validPlantState } from './plant.js';
 import { countingConfigSchema, countingStateSchema, initialCountingState, validCountingState } from './counting.js';
@@ -33,6 +34,7 @@ const common = { id, title, sceneId: id, annotationPolicy: z.enum(['ink', 'none'
 export const visualItemSchema = z.strictObject({ id, label: title, shape: z.enum(['circle', 'triangle', 'square']),
   description: z.string().max(200), color: z.string().regex(/^#[a-fA-F0-9]{6}$/) });
 export const activitySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ ...common, kind: z.literal('chemistry-lab'), config: labConfigSchema }),
   z.strictObject({ ...common, kind: z.literal('fraction-board'), config: fractionConfigSchema }),
   z.strictObject({ ...common, kind: z.literal('plant-builder'), config: plantConfigSchema }),
   z.strictObject({ ...common, kind: z.literal('counting-board'), config: countingConfigSchema }),
@@ -52,10 +54,12 @@ export const lessonVersionSchema = z.strictObject({ id, lessonId: id, schemaVers
     reviewStatus: z.enum(['engineering-demo', 'reviewed', 'teacher-review-pending']), note: z.string().max(500) }),
   assetIds: z.array(id).max(30), activities: z.array(activitySchema).min(1).max(12),
 }).superRefine((version, ctx) => {
+  if (version.activities.some(a => a.kind === 'chemistry-lab') && (version.activities.length !== 1 || version.provenance.sourceType !== 'original-demo' || version.provenance.reviewStatus !== 'teacher-review-pending'))
+    ctx.addIssue({ code: 'custom', message: 'Lab requires an independent preview experience' });
   if (new Set(version.activities.map(a => a.id)).size !== version.activities.length)
     ctx.addIssue({ code: 'custom', message: 'Duplicate activity identity' });
   for (const activity of version.activities) {
-    if (activity.kind === 'fraction-board' || activity.kind === 'plant-builder' || activity.kind === 'counting-board' || activity.kind === 'molecule-builder' || activity.kind === 'thin-lens') continue;
+    if (activity.kind === 'chemistry-lab' || activity.kind === 'fraction-board' || activity.kind === 'plant-builder' || activity.kind === 'counting-board' || activity.kind === 'molecule-builder' || activity.kind === 'thin-lens') continue;
     if (new Set(activity.config.items.map(i => i.id)).size !== activity.config.items.length)
       ctx.addIssue({ code: 'custom', message: 'Duplicate item identity' });
     if (activity.kind === 'explore' && activity.initialState.selectedId !== null && !activity.config.items.some(i => i.id === activity.initialState.selectedId))
@@ -65,6 +69,7 @@ export const lessonVersionSchema = z.strictObject({ id, lessonId: id, schemaVers
   }
 });
 export const activityStateSchema = z.discriminatedUnion('kind', [
+  labStateSchema,
   fractionStateSchema,
   plantStateSchema,
   countingStateSchema,
@@ -91,6 +96,7 @@ export type LessonProgress = z.infer<typeof progressSchema>;
 export type LessonSession = z.infer<typeof lessonSessionSchema>;
 export type ProgressSave = z.infer<typeof progressSaveSchema>;
 export function initialState(activity: ActivityDefinition): ActivityState {
+  if (activity.kind === 'chemistry-lab') return initialLabState(activity.config);
   if (activity.kind === 'fraction-board') return initialFractionState(activity.config);
   if (activity.kind === 'plant-builder') return initialPlantState(activity.config);
   if (activity.kind === 'counting-board') return initialCountingState(activity.config);
@@ -106,6 +112,7 @@ export function validProgress(version: LessonVersion, progress: LessonProgress):
   return version.id === progress.lessonVersionId && version.activities.some(a => a.id === progress.currentActivityId) &&
     Object.keys(progress.states).length === version.activities.length && version.activities.every(a => {
       const state = progress.states[a.id];
+      if (a.kind === 'chemistry-lab') return validLabState(a.config, state);
       if (a.kind === 'fraction-board') return validFractionState(a.config, state);
       if (a.kind === 'plant-builder') return validPlantState(a.config, state);
       if (a.kind === 'counting-board') return validCountingState(a.config, state);
@@ -117,4 +124,9 @@ export function validProgress(version: LessonVersion, progress: LessonProgress):
 }
 export function annotationKey(target: { sceneId: string; lessonVersionId?: string; activityId?: string }) {
   return target.lessonVersionId ? `${target.lessonVersionId}/${target.activityId}/${target.sceneId}` : target.sceneId;
+}
+
+/** Restored labs also remain isolated from the classroom API. */
+export function isDeviceLocalExperience(version?: Pick<LessonVersion, 'activities'>): boolean {
+  return Boolean(version?.activities.some(a => a.kind === 'chemistry-lab'));
 }

@@ -1,3 +1,4 @@
+import { prepareLabLaunch, type LabLaunch } from '../labs/launch';
 import { useEffect, useState, type ReactNode } from "react";
 import { ClassroomContext } from "./classroom-context";
 import { newRecord, SessionRepository, type LocalRecord } from "../persistence/database";
@@ -16,7 +17,7 @@ async function restore(): Promise<LocalRecord | undefined> {
   uuid.parse(id);
   const record = await new SessionRepository().load(id);
   if (record) return record;
-  if (import.meta.env.VITE_API_ENABLED !== "true") throw new Error("Session is not stored on this device");
+  if (import.meta.env.VITE_API_ENABLED !== "true" || new URLSearchParams(window.location.search).get("local") === "lab") throw new Error("Session is not stored on this device");
   const remote = await api.get(id);
   const whiteboard = remote.documents.find(d => d.document.owner.target.kind === "whiteboard")?.document;
   const annotations = Object.fromEntries(remote.documents.flatMap(({ document }) =>
@@ -42,15 +43,21 @@ function ReadyClassroom({ children, restored }: { children: ReactNode; restored?
   const [selectedClass, setSelectedClass] = useState(restored?.snapshot.identity.context.classLabel ?? "");
   const [selectedSubject, setSelectedSubject] = useState(restored?.snapshot.identity.context.subjectLabel ?? "");
   const [sessionId, setSessionId] = useState(() => restored?.snapshot.identity.id ?? crypto.randomUUID());
+  const [labLaunch, setLabLaunch] = useState<LabLaunch>();
   const [lessonLaunch, setLessonLaunch] = useState<ClassroomContextType['lessonLaunch']>();
   return <ClassroomContext.Provider value={{
-    selectedClass, selectedSubject, sessionId, lessonLaunch, restored: restored?.snapshot.identity.id === sessionId ? restored : undefined,
+    selectedClass, selectedSubject, sessionId, lessonLaunch, labLaunch,
+    launchLab: version => {
+      const launch = prepareLabLaunch(version);
+      setLessonLaunch(undefined); setLabLaunch(launch); setSelectedClass(""); setSelectedSubject(""); setSessionId(launch.identity.id);
+      return launch.url;
+    }, restored: restored?.snapshot.identity.id === sessionId ? restored : undefined,
     launchLesson: (version, definition, classLabel, subjectLabel) => {
-      setLessonLaunch({ version, definition, classLabel, subjectLabel }); setSelectedClass(classLabel); setSelectedSubject(subjectLabel); setSessionId(crypto.randomUUID());
+      setLabLaunch(undefined); setLessonLaunch({ version, definition, classLabel, subjectLabel }); setSelectedClass(classLabel); setSelectedSubject(subjectLabel); setSessionId(crypto.randomUUID());
     },
-    setSelectedClass: value => { setLessonLaunch(undefined); setSelectedClass(value); setSelectedSubject(""); setSessionId(crypto.randomUUID()); },
-    setSelectedSubject: value => { setLessonLaunch(undefined); setSelectedSubject(value); setSessionId(crypto.randomUUID()); },
-    startQuickWorkspace: () => { setLessonLaunch(undefined); setSelectedClass(""); setSelectedSubject(""); setSessionId(crypto.randomUUID()); },
+    setSelectedClass: value => { setLabLaunch(undefined); setLessonLaunch(undefined); setSelectedClass(value); setSelectedSubject(""); setSessionId(crypto.randomUUID()); },
+    setSelectedSubject: value => { setLabLaunch(undefined); setLessonLaunch(undefined); setSelectedSubject(value); setSessionId(crypto.randomUUID()); },
+    startQuickWorkspace: () => { setLabLaunch(undefined); setLessonLaunch(undefined); setSelectedClass(""); setSelectedSubject(""); setSessionId(crypto.randomUUID()); },
   }}>{children}</ClassroomContext.Provider>;
 }
 export function ClassroomProvider({ children }: { children: ReactNode }) {

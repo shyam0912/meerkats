@@ -1,3 +1,4 @@
+import { LAB, waterLabVersion } from '../../contracts/lab-content.js';
 import { PLANT, plantVersion } from '../../contracts/plant-content.js';
 import { FRACTIONS, fractionsVersion } from '../../contracts/fractions-content.js';
 import { initialFractionState, placeFractionPiece } from '../../contracts/fractions.js';
@@ -71,6 +72,28 @@ afterAll(async () => {
 });
 
 describe('real PostgreSQL API', () => {
+  it('does not treat a device-local lab as a registered classroom lesson', async () => {
+    expect(lessonVersionSchema.safeParse(waterLabVersion).success).toBe(true);
+    const response = await app.inject({ method: 'POST', url: '/api/v1/sessions', payload: {
+      id: randomUUID(), lessonVersionId: LAB.version,
+      context: { classId: null, subjectId: null, classLabel: '', subjectLabel: '' },
+    } });
+    expect(response.statusCode).toBe(404);
+    expect(response.body).toContain('lesson_version_not_found');
+  });
+  it('rejects lab progress for a pinned existing classroom session without updating it', async () => {
+    const id = randomUUID();
+    const session = { id, lessonVersionId: FRACTIONS.version,
+      context: { classId: FRACTIONS.class, subjectId: FRACTIONS.subject, classLabel: 'Standard 3', subjectLabel: 'Mathematics' } };
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sessions', payload: session })).statusCode).toBe(200);
+    const before = await app.inject({ method: 'GET', url: '/api/v1/sessions/' + id });
+    const response = await app.inject({ method: 'PUT', url: '/api/v1/sessions/' + id + '/progress', payload: {
+      mutationId: randomUUID(), baseServerRevision: 0, progress: initialProgress(waterLabVersion),
+    } });
+    expect(response.statusCode).toBe(400);
+    const after = await app.inject({ method: 'GET', url: '/api/v1/sessions/' + id });
+    expect(after.json()).toEqual(before.json());
+  });
   it('round-trips fraction placements in UTF8 with exact retries, revision checks and tenant isolation', async () => {
     expect((await connection.pool.query('SHOW server_encoding')).rows[0].server_encoding).toBe('UTF8');
     const session = { id: randomUUID(), lessonVersionId: FRACTIONS.version,

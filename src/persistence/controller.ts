@@ -1,3 +1,4 @@
+import { isDeviceLocalExperience } from '../../contracts/lesson';
 import type { SessionSnapshot } from './serialization';
 import { newRecord, SessionRepository, type LocalRecord, LocalConflict } from './database';
 import { SaveError, type SessionApi } from './api';
@@ -5,6 +6,7 @@ import { SaveError, type SessionApi } from './api';
 /** One controller per session. Device transactions never wait for an HTTP request. */
 export class PersistenceController {
   private record: LocalRecord;
+  private deviceLocal: boolean;
   private latest: SessionSnapshot;
   private queue: Promise<void> = Promise.resolve();
   private timer?: ReturnType<typeof setTimeout>;
@@ -29,8 +31,10 @@ export class PersistenceController {
     this.notify = notify; this.repository = repository; this.remote = remote;
     this.onStorageChecked = onStorageChecked;
     this.latest = snapshot; this.record = restored ?? newRecord(snapshot);
+    this.deviceLocal = isDeviceLocalExperience(snapshot.lesson?.version) || isDeviceLocalExperience(restored?.snapshot.lesson?.version);
   }
   update(snapshot: SessionSnapshot) {
+    this.deviceLocal ||= isDeviceLocalExperience(snapshot.lesson?.version);
     this.hasUpdates = true; this.invalidDocument = false;
     this.stopped = false; this.latest = snapshot;
     this.notify('Saving on device');
@@ -65,7 +69,7 @@ export class PersistenceController {
     }
   }
   async sync() {
-    if (!this.remote || !this.hasUpdates || !this.durableSnapshot || this.running || this.blocked || this.stopped || this.localFailure) return;
+    if (this.deviceLocal || !this.remote || !this.hasUpdates || !this.durableSnapshot || this.running || this.blocked || this.stopped || this.localFailure) return;
     this.running = true;
     try {
       const savedDocs = [this.record.snapshot.whiteboard, ...Object.values(this.record.snapshot.annotations)];

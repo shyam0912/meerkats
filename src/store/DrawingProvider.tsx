@@ -114,14 +114,14 @@ function SessionDrawingProvider({ children, owner, identity, restored, lessonVer
   return <DrawingContext.Provider value={value}>{children}</DrawingContext.Provider>;
 }
 export default function DrawingProvider({ children }: { children: ReactNode }) {
-  const { sessionId, selectedClass, selectedSubject, restored, lessonLaunch } = useClassroom();
-  const identity = useMemo(() => restored?.snapshot.identity ?? ({
+  const { sessionId, selectedClass, selectedSubject, restored, lessonLaunch, labLaunch } = useClassroom();
+  const identity = useMemo(() => restored?.snapshot.identity ?? labLaunch?.identity ?? ({
     id: sessionId, ...(lessonLaunch ? { lessonVersionId: lessonLaunch.version.id } : {}), context: {
       classId: lessonLaunch?.definition.classLevelId ?? classIds[selectedClass] ?? null, subjectId: lessonLaunch?.definition.subjectId ?? subjectIds[selectedSubject] ?? null,
       classLabel: selectedClass, subjectLabel: selectedSubject,
     },
-  }), [sessionId, selectedClass, selectedSubject, restored, lessonLaunch]);
-  return <SessionDrawingProvider key={sessionId} identity={identity} restored={restored} lessonVersion={lessonLaunch?.version} owner={{
+  }), [sessionId, selectedClass, selectedSubject, restored, lessonLaunch, labLaunch]);
+  return <SessionDrawingProvider key={sessionId} identity={identity} restored={restored} lessonVersion={labLaunch?.version ?? lessonLaunch?.version} owner={{
     sessionId, classId: identity.context.classId, subjectId: identity.context.subjectId,
   }}>{children}</SessionDrawingProvider>;
 }
