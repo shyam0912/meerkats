@@ -1,4 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { collectLab,labSaved,launchLab,savedLab } from '../helpers/laboratory';
+
+test('v2 workbench commits and recovers without API traffic even in an API-enabled application',async({page})=>{
+  const requests:string[]=[];page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push(r.url());});
+  await launchLab(page);await collectLab(page,'Water bottle',450,350);await page.getByRole('button',{name:'Open cap',exact:true}).click();await labSaved(page);
+  const before=await savedLab(page);await page.reload();await labSaved(page);expect((await savedLab(page)).state).toEqual(before.state);
+  expect(requests).toEqual([]);
+});
 
 test('API-enabled application recovers a local lab without sending any session or progress requests', async ({ page }) => {
   await page.goto('/');
@@ -19,7 +27,7 @@ test('API-enabled application recovers a local lab without sending any session o
   const requests: string[] = []; page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/api/')) requests.push(r.url()); });
   await page.goto(seeded.url);
   await expect(page.getByRole('status').filter({ hasText: /^Saved on this device$/ })).toBeVisible();
-  // No Lab renderer is registered in CHEM-1A; exercise the existing independent board.
+  // Legacy geometry stays unchanged; exercise its existing independent board.
   await page.getByRole('button', { name: 'Whiteboard', exact: true }).click();
   await page.getByRole('region', { name: 'Whiteboard drawing surface' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved on this device$/ })).toBeVisible();

@@ -1,16 +1,18 @@
 import { z } from 'zod';
+import { equipmentV2Ids, v2Geometry, type VesselGeometry } from './lab-geometry.js';
 
 export const MAX_LAB_APPARATUS = 12;
 export const MAX_LAB_STATE_BYTES = 128 * 1024;
 export const MAX_LAB_WATER_UL = 1_000_000_000;
 const volume = z.number().int().min(0).max(MAX_LAB_WATER_UL);
 export const equipmentDefinitionIds = ['water-bottle-250-v1', 'beaker-250-v1', 'test-tube-25-v1', 'dropper-2-v1'] as const;
+export const supportedEquipmentIds = [...equipmentDefinitionIds, ...equipmentV2Ids] as const;
 type Point = Readonly<{ x: number; y: number }>;
 type EquipmentDefinition = Readonly<{
-  id: typeof equipmentDefinitionIds[number]; capacityUl: number; hasCap: boolean;
+  id: typeof supportedEquipmentIds[number]; capacityUl: number; hasCap: boolean;
   operations: readonly ('pour' | 'receive' | 'aspirate' | 'dispense')[];
   geometry: Readonly<{ width: number; height: number; pivot: Point; mouth: Point; grip: Point;
-    liquidRegion: readonly Point[]; hitPadding: number }>;
+    liquidRegion: readonly Point[]; hitPadding: number; body?: VesselGeometry['body']; capAttachment?: VesselGeometry['capAttachment']; bulb?: VesselGeometry['bulb'] }>;
 }>;
 // Logical scene units, not physical dimensions. Versioned geometry is an interaction
 // foundation; calibrated tilt/meniscus rendering belongs to CHEM-1B.
@@ -22,14 +24,23 @@ function definition(id: EquipmentDefinition['id'], capacityUl: number, hasCap: b
       grip: point(width / 2, height / 2), hitPadding: 12,
       liquidRegion: Object.freeze([point(8, 16), point(width - 8, 16), point(width - 8, height - 8), point(8, height - 8)]) }) });
 }
+function definitionV2(id: typeof equipmentV2Ids[number]): EquipmentDefinition {
+  return Object.freeze({ id, capacityUl: id === 'dropper-2-v2' ? 2_000 : id === 'test-tube-25-v2' ? 25_000 : 250_000,
+    hasCap: id === 'water-bottle-250-v2',
+    operations: Object.freeze(id === 'dropper-2-v2' ? ['aspirate', 'dispense'] as const : ['pour', 'receive'] as const), geometry: v2Geometry[id] });
+}
 export const equipmentDefinitions: Readonly<Record<EquipmentDefinition['id'], EquipmentDefinition>> = Object.freeze({
   'water-bottle-250-v1': definition('water-bottle-250-v1', 250_000, true, ['pour', 'receive'], 100, 180),
   'beaker-250-v1': definition('beaker-250-v1', 250_000, false, ['pour', 'receive'], 140, 150),
   'test-tube-25-v1': definition('test-tube-25-v1', 25_000, false, ['pour', 'receive'], 42, 170),
   'dropper-2-v1': definition('dropper-2-v1', 2_000, false, ['aspirate', 'dispense'], 32, 140),
+  'water-bottle-250-v2': definitionV2('water-bottle-250-v2'),
+  'beaker-250-v2': definitionV2('beaker-250-v2'),
+  'test-tube-25-v2': definitionV2('test-tube-25-v2'),
+  'dropper-2-v2': definitionV2('dropper-2-v2'),
 });
 const apparatusSchema = z.strictObject({
-  id: z.uuid(), definitionId: z.enum(equipmentDefinitionIds),
+  id: z.uuid(), definitionId: z.enum(supportedEquipmentIds),
   position: z.strictObject({ x: z.number().finite().min(0).max(1200), y: z.number().finite().min(0).max(675) }),
   orientation: z.number().finite().min(-180).max(180),
   cap: z.enum(['open', 'closed', 'none']),
@@ -57,7 +68,7 @@ const apparatusList = z.array(apparatusSchema).max(MAX_LAB_APPARATUS).superRefin
 });
 export const labConfigSchema = z.strictObject({
   model: z.literal('water-transfer-v1'), persistence: z.literal('device-local'),
-  allowedDefinitions: z.array(z.enum(equipmentDefinitionIds)).min(1).max(4)
+  allowedDefinitions: z.array(z.enum(supportedEquipmentIds)).min(1).max(4)
     .refine(ids => new Set(ids).size === ids.length),
   initialApparatus: apparatusList,
 }).superRefine((config, ctx) => {

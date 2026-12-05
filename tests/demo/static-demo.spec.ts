@@ -106,6 +106,7 @@ test('upload contains only frontend assets and navigations resolve to the SPA', 
     expect(asset.headers()['content-type']).toMatch(file.endsWith('.js') ? /javascript/ : /css/);
     const contents = await asset.text();
     expect(contents.includes('DEP2B_PRIVATE_BUILD_CANARY')).toBe(false);
+    expect(contents).not.toMatch(/WATER STUDIO|Collect equipment|\/dev\/chemistry-lab|a0000000-0000-4000-8000-000000000012/);
     expect(contents).not.toMatch(/4[0-4]000000-0000-4000-8000-|engineering fixture|Developer fixtures|internal=demo|A closer look at shapes|10_Chemistry Eng\.pdf|docs\/phase-5-source\.md/i);
     expect(/postgres(?:ql)?:\/\/|DATABASE_URL|CLOUDFLARE_API_TOKEN|\/api\/v1|-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----|https?:\/\/(?:localhost|127\.0\.0\.1):3001/i.test(contents)).toBe(false);
   }

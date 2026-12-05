@@ -3,6 +3,7 @@ import type { ActivityDefinition, ActivityState } from '../../contracts/lesson';
 
 export interface ActivityProps { enabled?: boolean; controlsHost?: HTMLDivElement | null; activity: ActivityDefinition; state: ActivityState; onChange: (state: ActivityState) => void }
 const registry = {
+  ...(import.meta.env.DEV ? { 'chemistry-lab': { component: lazy(() => import('../labs/ChemistryLab')), canExplore: true, canReveal: false, canReset: false } } : {}),
   'fraction-board': { component: lazy(() => import('./kinds/FractionBoard')), canExplore: true, canReveal: false, canReset: false },
   'plant-builder': { component: lazy(() => import('./kinds/PlantBuilder')), canExplore: true, canReveal: false, canReset: false },
   'counting-board': { component: lazy(() => import('./kinds/CountingBoard')), canExplore: true, canReveal: false, canReset: false },
